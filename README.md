@@ -124,6 +124,22 @@ Available options:
 - `--cadence` - Base cadence in RPM (default: 85)
 - `--debug` - Enable debug logging
 
+## 🐳 Run in Docker
+
+The container uses the Bluetooth service of the host. Keep `bluetooth.service` on, and stop the `zwiffery` systemd service if you installed it.
+
+```bash
+docker compose up -d --build   # build and start
+docker compose stop            # stop
+docker compose start           # start again
+docker compose logs -f         # show the log
+docker attach zwiffery         # type keyboard commands (s, u 200, stop)
+```
+
+Press Ctrl-P then Ctrl-Q to detach and keep the trainer on. Ctrl-C and `q` make the trainer exit, and Docker starts it again. Use `docker compose stop` to stop it.
+
+Set `--name`, `--power`, and `--cadence` in the `command:` line of `docker-compose.yml`.
+
 ## 📱 Connecting to Zwift
 
 1. **Start the Virtual Trainer**

@@ -1,0 +1,16 @@
+services:
+  zwiffery:
+    build: .
+    image: zwiffery
+    container_name: zwiffery
+    # bless talks to the bluetoothd of the host through the system D-Bus socket.
+    volumes:
+      - /run/dbus:/run/dbus
+    # stdin and a TTY let `docker attach zwiffery` send the keyboard commands.
+    stdin_open: true
+    tty: true
+    # tini passes SIGTERM to Python, so `docker compose stop` is immediate.
+    init: true
+    restart: unless-stopped
+    # Add trainer arguments here, for example:
+    # command: ["--name", "My Trainer", "--power", "200", "--cadence", "90"]

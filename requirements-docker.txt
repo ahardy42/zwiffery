@@ -1,0 +1,5 @@
+# Runtime dependencies of virtual_trainer.py only.
+# The .fit scripts and analyze_trainer.py are not in the image.
+bless==0.2.6
+bleak==0.19.5
+scipy>=1.9.0
