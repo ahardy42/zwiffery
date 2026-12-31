@@ -1,0 +1,10 @@
+#!/bin/sh
+# Send one command to the trainer in the zwiffery container, then show the log lines that result.
+# Examples: ./zw s    ./zw u 200    ./zw u 200 chill    ./zw stop
+if [ $# -eq 0 ]; then
+    echo "Usage: ./zw s | u <watts> [variance] | stop | q"
+    exit 1
+fi
+docker exec zwiffery sh -c 'echo "$*" > /tmp/zwiffery.cmd' zw "$@" || exit 1
+sleep 1
+docker logs --since 2s zwiffery

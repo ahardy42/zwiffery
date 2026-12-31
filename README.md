@@ -133,10 +133,18 @@ docker compose up -d --build   # build and start
 docker compose stop            # stop
 docker compose start           # start again
 docker compose logs -f         # show the log
-docker attach zwiffery         # type keyboard commands (s, u 200, stop)
 ```
 
-Press Ctrl-P then Ctrl-Q to detach and keep the trainer on. Ctrl-C and `q` make the trainer exit, and Docker starts it again. Use `docker compose stop` to stop it.
+Send trainer commands with the `zw` script. Each command returns immediately and shows the log lines that result.
+
+```bash
+./zw s            # start (power stays at 0 W)
+./zw u 200        # set power to 200 W
+./zw u 200 chill  # set power and variance level
+./zw stop         # 0 W and 0 rpm
+```
+
+Do not use `docker attach`. All attached sessions share one terminal, and Ctrl-C in an attached session makes the trainer exit.
 
 Set `--name`, `--power`, and `--cadence` in the `command:` line of `docker-compose.yml`.
 
