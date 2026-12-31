@@ -898,6 +898,11 @@ class VirtualTrainer:
                 else:
                     print(f"⚠️  Unknown command: '{line}'. Type 's' to start, 'u <watts>' to update, 'stop' to stop.")
             except EOFError:
+                # Ctrl-D on a terminal gives EOF one time. Continue, or the trainer
+                # ignores all keyboard commands until the subsequent restart.
+                if sys.stdin.isatty():
+                    time.sleep(0.1)
+                    continue
                 break
             except Exception as e:
                 logger.error(f"Error in keyboard handler: {e}")
