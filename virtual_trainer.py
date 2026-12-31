@@ -70,15 +70,23 @@ class VirtualTrainer:
         self.base_cadence = 85
         self.cadence_variation = 5
         
-        # Power variance levels (as percentage of power)
+        # Power variance levels (as a fraction of power).
+        # About 95% of the power samples are in the range power +/- this fraction.
+        # The standard deviation of the power is half of this fraction.
         self.VARIANCE_LEVELS = {
-            'chill': 0.50,      # 15% variance
-            'focused': 0.10,    # 5% variance
-            'standard': 0.25,   # 10% variance (default)
-            'exact': 0.00        # 0% variance
+            'chill': 0.50,      # +/- 50%
+            'focused': 0.10,    # +/- 10%
+            'standard': 0.25,   # +/- 25% (default)
+            'exact': 0.00       # no variance
         }
         self.power_variance_level = 'standard'  # Default variance level
         self.power_variance_percent = self.VARIANCE_LEVELS['standard']
+        
+        # Power noise state, in units of standard deviations (see _next_power_noise)
+        self._power_noise_z = 0.0
+        # Fraction of the power noise that stays from one second to the next.
+        # 0 gives independent samples. A higher value gives smoother power.
+        self.power_noise_correlation = 0.7
         
         # ERG mode settings
         self.erg_mode_enabled = False
@@ -678,6 +686,19 @@ class VirtualTrainer:
                 return fallback_speed
             return 0.0
     
+    def _next_power_noise(self, sigma_fraction: float) -> float:
+        """Return the next power noise value as a fraction of the base power.
+        
+        The noise is a normal distribution with standard deviation sigma_fraction,
+        so the time in each power bin is a bell curve. Each value keeps a part of
+        the value before it (power_noise_correlation), so the power does not jump
+        across the full range each second.
+        """
+        phi = self.power_noise_correlation
+        # The sqrt factor keeps the standard deviation of the state at 1 for all values of phi.
+        self._power_noise_z = phi * self._power_noise_z + math.sqrt(1 - phi * phi) * random.gauss(0, 1)
+        return self._power_noise_z * sigma_fraction
+    
     def simulate_realistic_data(self):
         """Simulate realistic cycling data with variations"""
         
@@ -695,13 +716,12 @@ class VirtualTrainer:
         grade_multiplier = 1.0 + (4.0 * self.current_grade / 100.0)
         
         if self.erg_mode_enabled and self.target_power > 0:
-            # In ERG mode: no gradient effect, 3% variance, no super tucks, no coasting
+            # In ERG mode: no gradient effect, +/- 3% variance, no super tucks, no coasting
             # Use target power directly (no grade multiplier, no base_power influence)
             # Power is set immediately when target is received, so we just maintain it with variance
             base_erg_power = self.target_power
-            # Apply 3% variance in ERG mode
-            variance_amount = base_erg_power * 0.03  # 3% variance
-            self.power = base_erg_power + random.uniform(-variance_amount, variance_amount)
+            # Apply +/- 3% variance in ERG mode (standard deviation 1.5%)
+            self.power = base_erg_power * (1 + self._next_power_noise(0.03 / 2))
             # Ensure power never goes to 0 in ERG mode (unless target is 0)
             self.power = max(0, min(2000, self.power))
             if self.target_power > 0 and self.power < 1:
@@ -732,8 +752,7 @@ class VirtualTrainer:
                 # Apply grade multiplier: base_power * (1 + 4 * grade / 100)
                 effective_base_power = self.base_power * grade_multiplier
                 # Then apply variance to the adjusted power
-                variance_amount = effective_base_power * self.power_variance_percent
-                self.power = effective_base_power + random.uniform(-variance_amount, variance_amount)
+                self.power = effective_base_power * (1 + self._next_power_noise(self.power_variance_percent / 2))
                 logger.debug(f"Power calculation: base={self.base_power}W, grade_mult={grade_multiplier:.2f}, effective={effective_base_power:.1f}W, final={self.power:.1f}W")
             else:
                 self.power = 0
@@ -867,7 +886,7 @@ class VirtualTrainer:
         print("⌨️  KEYBOARD CONTROLS:")
         print("  's' or 'start'  - Start trainer (enables, stays at 0W)")
         print("  'u <watts> [variance]' - Update power (e.g., 'u 200' or 'u 200 chill')")
-        print("                    Variance levels: 'chill' (15%), 'focused' (5%), 'standard' (10%)")
+        print("                    Variance levels: 'chill' (50%), 'focused' (10%), 'standard' (25%), 'exact' (0%)")
         print("  'stop'           - Stop trainer (→ 0W/0rpm, no variations)")
         print("  'q' or 'quit'    - Quit trainer")
         print("=" * 60 + "\n")
@@ -887,7 +906,7 @@ class VirtualTrainer:
                         self.update_power(watts, variance_level)
                     except (IndexError, ValueError):
                         print("⚠️  Usage: 'u <watts> [variance]' (e.g., 'u 200' or 'u 200 chill')")
-                        print("          Variance: 'chill' (15%), 'focused' (5%), 'standard' (10%)")
+                        print("          Variance: 'chill' (50%), 'focused' (10%), 'standard' (25%), 'exact' (0%)")
                 elif line == 'stop':
                     self.stop_power()
                 elif line in ['q', 'quit', 'exit']:
