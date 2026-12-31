@@ -23,9 +23,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# The `zw` script writes trainer commands to this FIFO, one command per line.
-COMMAND_FIFO_PATH = "/tmp/zwiffery.cmd"
-
 # BLE Service and Characteristic UUIDs (FTMS Protocol)
 FTMS_SERVICE_UUID = "00001826-0000-1000-8000-00805f9b34fb"
 FITNESS_MACHINE_FEATURE_UUID = "00002acc-0000-1000-8000-00805f9b34fb"
@@ -877,63 +874,33 @@ class VirtualTrainer:
         
         while True:
             try:
-                self._handle_command(input())
+                line = input().strip().lower()
+                
+                if line in ['s', 'start']:
+                    self.start_power()
+                elif line.startswith('u '):
+                    try:
+                        parts = line.split()
+                        watts = int(parts[1])
+                        # Check if variance level is provided (3rd argument)
+                        variance_level = parts[2] if len(parts) > 2 else None
+                        self.update_power(watts, variance_level)
+                    except (IndexError, ValueError):
+                        print("⚠️  Usage: 'u <watts> [variance]' (e.g., 'u 200' or 'u 200 chill')")
+                        print("          Variance: 'chill' (15%), 'focused' (5%), 'standard' (10%)")
+                elif line == 'stop':
+                    self.stop_power()
+                elif line in ['q', 'quit', 'exit']:
+                    print("\n🛑 Shutting down...")
+                    # Signal shutdown by setting a flag or using os._exit
+                    import os
+                    os._exit(0)
+                else:
+                    print(f"⚠️  Unknown command: '{line}'. Type 's' to start, 'u <watts>' to update, 'stop' to stop.")
             except EOFError:
                 break
             except Exception as e:
                 logger.error(f"Error in keyboard handler: {e}")
-    
-    def _handle_command(self, line: str):
-        """Run one trainer command (from the keyboard or from the command FIFO)"""
-        line = line.strip().lower()
-        if not line:
-            return
-        
-        if line in ['s', 'start']:
-            self.start_power()
-        elif line.startswith('u '):
-            try:
-                parts = line.split()
-                watts = int(parts[1])
-                # Check if variance level is provided (3rd argument)
-                variance_level = parts[2] if len(parts) > 2 else None
-                self.update_power(watts, variance_level)
-            except (IndexError, ValueError):
-                print("⚠️  Usage: 'u <watts> [variance]' (e.g., 'u 200' or 'u 200 chill')")
-                print("          Variance: 'chill' (15%), 'focused' (5%), 'standard' (10%)")
-        elif line == 'stop':
-            self.stop_power()
-        elif line in ['q', 'quit', 'exit']:
-            print("\n🛑 Shutting down...")
-            import os
-            os._exit(0)
-        else:
-            print(f"⚠️  Unknown command: '{line}'. Type 's' to start, 'u <watts>' to update, 'stop' to stop.")
-    
-    def _fifo_input_handler(self):
-        """Read commands from the FIFO at COMMAND_FIFO_PATH in a separate thread.
-        
-        The `zw` script writes one line to this FIFO for each command.
-        """
-        import os
-        try:
-            if os.path.exists(COMMAND_FIFO_PATH):
-                os.remove(COMMAND_FIFO_PATH)
-            os.mkfifo(COMMAND_FIFO_PATH)
-        except OSError as e:
-            logger.warning(f"Command FIFO not available: {e}")
-            return
-        
-        while True:
-            try:
-                # open() waits for a writer. The loop opens the FIFO again after each writer closes it.
-                with open(COMMAND_FIFO_PATH) as fifo:
-                    for line in fifo:
-                        logger.info(f"Command received: {line.strip()}")
-                        self._handle_command(line)
-            except Exception as e:
-                logger.error(f"Error in FIFO handler: {e}")
-                time.sleep(1.0)
     
     async def start_advertising(self):
         """Start BLE advertising"""
@@ -1005,10 +972,6 @@ class VirtualTrainer:
             # Start keyboard input handler in a separate thread
             keyboard_thread = threading.Thread(target=self._keyboard_input_handler, daemon=True)
             keyboard_thread.start()
-            
-            # Start the command FIFO handler in a separate thread
-            fifo_thread = threading.Thread(target=self._fifo_input_handler, daemon=True)
-            fifo_thread.start()
             
             logger.info("Press Ctrl+C to stop")
             logger.info("=" * 60)
